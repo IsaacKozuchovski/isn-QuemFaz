@@ -13,34 +13,26 @@ on:
         options: [dev, prod]
         default: dev
 
-concurrency:
-  group: deploy-${{ inputs.stack || 'dev' }}
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    name: Deploy (${{ inputs.stack || 'dev' }})
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_REGION: sa-east-1
-      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+  dev:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      || inputs.stack == 'dev'
+    uses: ./.github/workflows/pulumi-up.yml
+    with:
+      stack: dev
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
 
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - uses: pulumi/actions@v6
-        with:
-          command: up
-          stack-name: quemFaz-org/${{ inputs.stack || 'dev' }}
-          work-dir: pulumi
+  prod:
+    needs: dev
+    if: >-
+      !failure() && !cancelled() && (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+        || inputs.stack == 'prod'
+      )
+    uses: ./.github/workflows/pulumi-up.yml
+    with:
+      stack: prod
+      ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    secrets: inherit
