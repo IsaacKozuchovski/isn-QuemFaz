@@ -361,6 +361,9 @@ components:
         nucleoId:
           type: string
           description: Ausente enquanto o membro não entra num núcleo.
+        ultimoLogin:
+          type: string
+          description: Horário (Unix) da última entrada com o Google, tirado do token. Só na AWS.
 
     Nucleo:
       type: object
