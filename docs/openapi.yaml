@@ -1,0 +1,423 @@
+openapi: 3.0.3
+info:
+  title: QuemFaz API
+  version: 1.0.0
+  description: |
+    API REST do QuemFaz: núcleos familiares, tarefas domésticas, aprovação e placar.
+
+    Na AWS, toda requisição precisa do token do login com Google (Cognito) no header
+    `Authorization: Bearer <token>`; sem token válido, o API Gateway responde 401 antes de chegar
+    na Lambda. Localmente (`make dev`) não existe Cognito, e o membro é identificado pelo header
+    `x-membro-id`.
+
+    Todas as respostas são JSON. Os erros têm o formato `{"message": "..."}`.
+servers:
+  - url: https://quemfaz.negoci.online/api
+    description: Produção
+  - url: http://localhost:5173/api
+    description: Local (make dev)
+security:
+  - cognito: []
+  - membroLocal: []
+tags:
+  - name: Membros
+  - name: Núcleos
+  - name: Tarefas
+  - name: Placar
+
+paths:
+  /login:
+    post:
+      tags: [Membros]
+      summary: Cria ou retorna o membro
+      description: |
+        Se o membro já existe, devolve os dados dele (200) e ignora o corpo. No primeiro acesso,
+        cadastra o membro com nome e idade (201). Na AWS, o email vem do token do Google.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome:
+                  type: string
+                  example: Ana
+                idade:
+                  type: integer
+                  minimum: 0
+                  example: 30
+                email:
+                  type: string
+                  description: Só usado localmente; na AWS vale o email do token.
+      responses:
+        "200":
+          description: Membro já cadastrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Membro" }
+        "201":
+          description: Membro cadastrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Membro" }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+
+  /nucleos:
+    post:
+      tags: [Núcleos]
+      summary: Cria um núcleo familiar
+      description: Quem cria já entra no núcleo. Cada membro pertence a um só núcleo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              properties:
+                nome:
+                  type: string
+                  example: Família Silva
+      responses:
+        "201":
+          description: Núcleo criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Nucleo" }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "404": { $ref: "#/components/responses/MembroNaoCadastrado" }
+        "409":
+          description: O membro já pertence a um núcleo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /nucleos/{nucleoId}:
+    parameters:
+      - $ref: "#/components/parameters/nucleoId"
+    get:
+      tags: [Núcleos]
+      summary: Dados do núcleo
+      responses:
+        "200":
+          description: Núcleo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Nucleo" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403":
+          description: O membro não pertence a este núcleo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "404":
+          description: Membro não cadastrado ou núcleo não encontrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /nucleos/{nucleoId}/membros:
+    parameters:
+      - $ref: "#/components/parameters/nucleoId"
+    post:
+      tags: [Núcleos]
+      summary: Entra num núcleo pelo código de convite
+      description: O código de convite é o `nucleoId`.
+      responses:
+        "200":
+          description: Membro entrou no núcleo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Nucleo" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "404":
+          description: Membro não cadastrado ou convite inválido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "409":
+          description: O membro já pertence a um núcleo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /tarefas:
+    get:
+      tags: [Tarefas]
+      summary: Lista as tarefas do núcleo do membro
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/StatusTarefa" }
+      responses:
+        "200":
+          description: Tarefas do núcleo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Tarefa" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403": { $ref: "#/components/responses/SemNucleo" }
+        "404": { $ref: "#/components/responses/MembroNaoCadastrado" }
+    post:
+      tags: [Tarefas]
+      summary: Cadastra uma tarefa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, pontos, horarioLimite]
+              properties:
+                nome:
+                  type: string
+                  example: Lavar a louça
+                descricao:
+                  type: string
+                  maxLength: 500
+                pontos:
+                  type: integer
+                  minimum: 1
+                  example: 10
+                idadeMinima:
+                  type: integer
+                  minimum: 0
+                  default: 0
+                horarioLimite:
+                  type: string
+                  format: date-time
+                  description: ISO 8601 com fuso, no futuro.
+                  example: "2026-12-20T18:00:00Z"
+      responses:
+        "201":
+          description: Tarefa cadastrada, com status `disponivel`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403": { $ref: "#/components/responses/SemNucleo" }
+        "404": { $ref: "#/components/responses/MembroNaoCadastrado" }
+
+  /tarefas/{tarefaId}/escolher:
+    parameters:
+      - $ref: "#/components/parameters/tarefaId"
+    post:
+      tags: [Tarefas]
+      summary: Assume uma tarefa disponível
+      description: A tarefa passa para `em_execucao`, com o membro como responsável.
+      responses:
+        "200":
+          description: Tarefa atribuída ao membro
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403":
+          description: Sem núcleo ou abaixo da idade mínima da tarefa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "404":
+          description: Membro não cadastrado ou tarefa não encontrada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "409":
+          description: Tarefa não está mais disponível ou o horário-limite já passou
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /tarefas/{tarefaId}/concluir:
+    parameters:
+      - $ref: "#/components/parameters/tarefaId"
+    post:
+      tags: [Tarefas]
+      summary: Marca a tarefa como concluída
+      description: |
+        A tarefa passa para `aguardando_aprovacao`, e os demais membros do núcleo recebem um
+        email (UC07). Só o responsável pode concluir.
+      responses:
+        "200":
+          description: Tarefa aguardando aprovação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403": { $ref: "#/components/responses/SemNucleo" }
+        "404": { $ref: "#/components/responses/MembroNaoCadastrado" }
+        "409":
+          description: A tarefa não está em execução ou não é do membro
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /aprovar:
+    post:
+      tags: [Tarefas]
+      summary: Aprova ou rejeita a conclusão de uma tarefa
+      description: |
+        Aprovada, a tarefa fica `concluida` e os pontos vão para o responsável. Rejeitada, volta a
+        ficar `disponivel`, sem responsável. Quem executou a tarefa não pode aprová-la.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tarefaId, aprovado]
+              properties:
+                tarefaId:
+                  type: string
+                aprovado:
+                  type: boolean
+      responses:
+        "200":
+          description: Tarefa atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tarefa" }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403":
+          description: Sem núcleo ou o membro é quem executou a tarefa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "404":
+          description: Membro não cadastrado ou tarefa não encontrada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "409":
+          description: A tarefa não está aguardando aprovação
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /placar:
+    get:
+      tags: [Placar]
+      summary: Pontuação dos membros do núcleo
+      responses:
+        "200":
+          description: Membros em ordem decrescente de pontos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Pontuacao" }
+        "401": { $ref: "#/components/responses/NaoIdentificado" }
+        "403": { $ref: "#/components/responses/SemNucleo" }
+        "404": { $ref: "#/components/responses/MembroNaoCadastrado" }
+
+components:
+  securitySchemes:
+    cognito:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token do login com Google (Cognito). Usado na AWS.
+    membroLocal:
+      type: apiKey
+      in: header
+      name: x-membro-id
+      description: Identificação do membro só no ambiente local; na AWS é ignorado.
+
+  parameters:
+    nucleoId:
+      name: nucleoId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    tarefaId:
+      name: tarefaId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    Erro:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Tarefa não encontrada
+
+    Membro:
+      type: object
+      properties:
+        membroId: { type: string }
+        nome: { type: string }
+        email: { type: string }
+        idade: { type: integer }
+        pontos: { type: integer }
+        nucleoId:
+          type: string
+          description: Ausente enquanto o membro não entra num núcleo.
+
+    Nucleo:
+      type: object
+      properties:
+        nucleoId: { type: string, format: uuid }
+        nome: { type: string }
+        criadoPor: { type: string }
+
+    StatusTarefa:
+      type: string
+      enum: [disponivel, em_execucao, aguardando_aprovacao, concluida]
+
+    Tarefa:
+      type: object
+      properties:
+        nucleoId: { type: string, format: uuid }
+        tarefaId: { type: string, format: uuid }
+        nome: { type: string }
+        descricao: { type: string }
+        pontos: { type: integer }
+        idadeMinima: { type: integer }
+        horarioLimite: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/StatusTarefa" }
+        criadaPor: { type: string }
+        responsavel:
+          type: string
+          description: Quem está fazendo a tarefa (a partir de `em_execucao`).
+        aprovadaPor: { type: string }
+        sorteada:
+          type: boolean
+          description: Verdadeiro quando o responsável foi definido pelo sorteio (UC06).
+
+    Pontuacao:
+      type: object
+      properties:
+        membroId: { type: string }
+        nome: { type: string }
+        pontos: { type: integer }
+
+  responses:
+    Invalido:
+      description: Corpo da requisição inválido
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    NaoIdentificado:
+      description: Sem token válido (AWS) ou sem `x-membro-id` (local)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    MembroNaoCadastrado:
+      description: O membro ainda não fez o primeiro login (`POST /login`)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    SemNucleo:
+      description: O membro não pertence a nenhum núcleo
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }

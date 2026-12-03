@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 
 _endpoint = os.environ.get("DYNAMODB_ENDPOINT") or None
 _local = {"aws_access_key_id": "local", "aws_secret_access_key": "local"} if _endpoint else {}
@@ -13,6 +14,9 @@ dynamodb = boto3.resource("dynamodb", endpoint_url=_endpoint, **_local)
 membros = dynamodb.Table(os.environ["MEMBROS_TABLE"])
 nucleos = dynamodb.Table(os.environ["NUCLEOS_TABLE"])
 tarefas = dynamodb.Table(os.environ["TAREFAS_TABLE"])
+
+REMETENTE = os.environ.get("REMETENTE")
+ses = boto3.client("sesv2") if REMETENTE else None
 
 
 def _decimal(valor):
@@ -40,6 +44,31 @@ def auditar(operacao, membro_id, **detalhes):
         **detalhes,
     }
     print(json.dumps(registro, default=_decimal, ensure_ascii=False), flush=True)
+
+
+def enviar_email(para, assunto, texto):
+    if not ses:
+        print(f"(sem REMETENTE) avisaria {para}: {assunto}")
+        return False
+    try:
+        ses.send_email(
+            FromEmailAddress=f"QuemFaz <{REMETENTE}>",
+            Destination={"ToAddresses": [para]},
+            Content={
+                "Simple": {
+                    "Subject": {"Data": assunto, "Charset": "UTF-8"},
+                    "Body": {"Text": {"Data": texto, "Charset": "UTF-8"}},
+                }
+            },
+        )
+    except ClientError as e:
+        print(f"Falha ao enviar email para {para}: {e.response['Error']['Message']}")
+        return False
+    except BotoCoreError as e:
+        print(f"Falha ao enviar email para {para}: {e}")
+        return False
+    print(f"Email enviado para {para}")
+    return True
 
 
 def corpo(event):

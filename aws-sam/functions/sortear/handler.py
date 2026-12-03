@@ -2,15 +2,12 @@ import os
 import random
 from datetime import datetime, timezone
 
-import boto3
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
-from comum import auditar, membros, nucleos, tarefas
+from comum import auditar, enviar_email, membros, nucleos, tarefas
 
-REMETENTE = os.environ.get("REMETENTE")
 SITE_URL = os.environ.get("SITE_URL", "")
-ses = boto3.client("sesv2") if REMETENTE else None
 
 
 def _vencida(tarefa, agora):
@@ -59,9 +56,6 @@ def _avisar(tarefa, membro):
     if not email:
         print(f"Sem email para avisar {membro['membroId']}")
         return
-    if not ses:
-        print(f"(sem REMETENTE) avisaria {email} sobre a tarefa {tarefa['nome']}")
-        return
 
     nucleo = nucleos.get_item(Key={"nucleoId": tarefa["nucleoId"]}).get("Item") or {}
     familia = nucleo.get("nome", "sua família")
@@ -71,20 +65,7 @@ def _avisar(tarefa, membro):
         f"e você foi sorteado(a) para fazê-la. Ela vale {tarefa['pontos']} pontos.\n\n"
         f"Quando terminar, marque como concluída no QuemFaz: {SITE_URL}\n"
     )
-    try:
-        ses.send_email(
-            FromEmailAddress=f"QuemFaz <{REMETENTE}>",
-            Destination={"ToAddresses": [email]},
-            Content={
-                "Simple": {
-                    "Subject": {"Data": f"Você foi sorteado(a): {tarefa['nome']}", "Charset": "UTF-8"},
-                    "Body": {"Text": {"Data": texto, "Charset": "UTF-8"}},
-                }
-            },
-        )
-        print(f"Email enviado para {email}")
-    except ClientError as e:
-        print(f"Falha ao enviar email para {email}: {e.response['Error']['Message']}")
+    enviar_email(email, f"Você foi sorteado(a): {tarefa['nome']}", texto)
 
 
 def handler(event, context):

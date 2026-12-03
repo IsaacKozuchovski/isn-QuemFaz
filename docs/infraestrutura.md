@@ -13,7 +13,7 @@ O login é feito com a conta Google, pelo Cognito.
 
 ## Sorteio e emails
 
-A cada 5 minutos, o sistema sorteia as tarefas que ninguém escolheu até o horário-limite (UC06) e avisa o sorteado por email, enviado por `nao-responda@quemfaz.negoci.online` (configurado em `remetente` no stack).
+A cada 5 minutos, o sistema sorteia as tarefas que ninguém escolheu até o horário-limite (UC06) e avisa o sorteado por email. Quando alguém marca uma tarefa como concluída (UC07), os demais membros do núcleo recebem um email pedindo a aprovação. Os emails são enviados por `nao-responda@quemfaz.negoci.online` (configurado em `remetente` no stack).
 
 O subdomínio é verificado no SES pelo próprio Pulumi (DKIM), e a conta já saiu do sandbox: os emails chegam para qualquer usuário cadastrado.
 

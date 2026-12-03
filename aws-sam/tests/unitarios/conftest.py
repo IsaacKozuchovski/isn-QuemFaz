@@ -18,3 +18,19 @@ def api(monkeypatch):
         for variavel, nome in nomes.items():
             monkeypatch.setenv(variavel, nome)
         yield Api()
+
+
+class SesFalso:
+    def __init__(self):
+        self.enviados = []
+
+    def send_email(self, **kwargs):
+        self.enviados.append(kwargs)
+
+
+@pytest.fixture
+def ses(api, monkeypatch):
+    falso = SesFalso()
+    monkeypatch.setattr(api.tabelas, "ses", falso)
+    monkeypatch.setattr(api.tabelas, "REMETENTE", "nao-responda@quemfaz.negoci.online")
+    return falso

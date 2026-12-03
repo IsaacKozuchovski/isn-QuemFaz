@@ -45,6 +45,7 @@ Testes automáticos: `make test` (unitários) e `make test-integracao` (com Dock
 - [Requisitos funcionais e não funcionais](docs/requisitos.md)
 - [Regras de negócio](docs/regras-de-negocio.md)
 - [Backend: API e banco de dados (AWS SAM)](aws-sam/README.md)
+- [Documentação da API REST (OpenAPI)](docs/openapi.yaml)
 - Casos de uso:
   - [UC01 · Autenticar-se](docs/casos-de-uso/caso-de-uso-1.md)
   - [UC02 · Criar núcleo familiar](docs/casos-de-uso/caso-de-uso-2.md)
@@ -58,7 +59,7 @@ Testes automáticos: `make test` (unitários) e `make test-integracao` (com Dock
 
 ## Diagramas de blocos
 
-![Diagrama de blocos](docs/diagramas-fluxogramas/diagrama-blocos.png)
+![Diagrama de blocos](docs/diagramas-fluxogramas/diagrama-arquitetura.png)
 
 ## Fluxogramas do Sistema
 
@@ -96,7 +97,3 @@ Testes automáticos: `make test` (unitários) e `make test-integracao` (com Dock
 
 ### Notificações (SES)
 ![Fluxograma Notificações](docs/diagramas-fluxogramas/fluxograma-notificacoes.png)
-
-### Mensagens (SQS/SNS)
-![Fluxograma Mensagens](docs/diagramas-fluxogramas/fluxograma-mensagens.png)
-

@@ -168,27 +168,53 @@ comum_layer = aws.lambda_.LayerVersion(
     ),
 )
 
-lambda_env = aws.lambda_.FunctionEnvironmentArgs(
-    variables={
-        "MEMBROS_TABLE": membros.name,
-        "NUCLEOS_TABLE": nucleos.name,
-        "TAREFAS_TABLE": tarefas.name,
-        **({"EXIGIR_TOKEN": "1"} if usar_google else {}),
-    }
-)
+lambda_vars = {
+    "MEMBROS_TABLE": membros.name,
+    "NUCLEOS_TABLE": nucleos.name,
+    "TAREFAS_TABLE": tarefas.name,
+    **({"EXIGIR_TOKEN": "1"} if usar_google else {}),
+}
+
+REMETENTE = config.get("remetente")
 
 
-def public_function(pasta, rotas, acessos):
+def permitir_email(name, role):
+    if not REMETENTE:
+        return {}
+    aws.iam.RolePolicy(
+        f"{name}-ses",
+        role=role.id,
+        policy=json.dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Action": "ses:SendEmail",
+                        "Resource": f"arn:aws:ses:{REGIAO}:{conta}:identity/*",
+                    }
+                ],
+            }
+        ),
+    )
+    return {"REMETENTE": REMETENTE}
+
+
+def public_function(pasta, rotas, acessos, envia_email=False):
     name = f"quemfaz-{pasta}"
+    role = criar_role(name, acessos)
+    variaveis = dict(lambda_vars)
+    if envia_email:
+        variaveis.update(permitir_email(name, role), SITE_URL=site_url)
     fn = aws.lambda_.Function(
         name,
-        role=criar_role(name, acessos).arn,
+        role=role.arn,
         runtime=RUNTIME,
         handler="handler.handler",
         timeout=10,
         code=pulumi.FileArchive(f"{FUNCOES_DIR}/{pasta}"),
         layers=[comum_layer.arn],
-        environment=lambda_env,
+        environment=aws.lambda_.FunctionEnvironmentArgs(variables=variaveis),
         logging_config=criar_log_group(pasta),
     )
     integration = aws.apigatewayv2.Integration(
@@ -511,7 +537,8 @@ public_function(
         "escolher": "POST /tarefas/{tarefaId}/escolher",
         "concluir": "POST /tarefas/{tarefaId}/concluir",
     },
-    [(membros, LEITURA), (tarefas, CRUD)],
+    [(membros, LEITURA), (nucleos, LEITURA), (tarefas, CRUD)],
+    envia_email=True,
 )
 
 public_function(
@@ -525,8 +552,6 @@ public_function(
     {"placar": "GET /placar"},
     [(membros, LEITURA)],
 )
-
-REMETENTE = config.get("remetente")
 
 if is_prod:
     email_dominio = aws.sesv2.EmailIdentity("quemfaz-email", email_identity=DOMAIN)
@@ -544,23 +569,7 @@ if is_prod:
 sortear_role = criar_role(
     "quemfaz-sortear", [(membros, LEITURA), (nucleos, LEITURA), (tarefas, CRUD)]
 )
-if REMETENTE:
-    aws.iam.RolePolicy(
-        "quemfaz-sortear-ses",
-        role=sortear_role.id,
-        policy=json.dumps(
-            {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Effect": "Allow",
-                        "Action": "ses:SendEmail",
-                        "Resource": f"arn:aws:ses:{REGIAO}:{conta}:identity/*",
-                    }
-                ],
-            }
-        ),
-    )
+sortear_email = permitir_email("quemfaz-sortear", sortear_role)
 
 sortear_fn = aws.lambda_.Function(
     "quemfaz-sortear",
@@ -577,7 +586,7 @@ sortear_fn = aws.lambda_.Function(
             "NUCLEOS_TABLE": nucleos.name,
             "TAREFAS_TABLE": tarefas.name,
             "SITE_URL": site_url,
-            **({"REMETENTE": REMETENTE} if REMETENTE else {}),
+            **sortear_email,
         }
     ),
 )
