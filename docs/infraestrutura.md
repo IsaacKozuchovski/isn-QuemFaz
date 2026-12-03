@@ -14,8 +14,6 @@ A base de usuários fica em duas partes:
 - **Cognito (user pool `quemfaz-<stack>`):** guarda as contas e faz o login. A única forma de entrar é com a conta Google (provedor externo). Não existe cadastro com senha própria. O site recebe um token do Cognito, e o API Gateway só aceita requisições com token válido.
 - **Tabela `Membros` (DynamoDB):** guarda os dados do QuemFaz de cada pessoa: nome, idade, núcleo, pontos e email. A ligação com o Cognito é o `membroId`, que é o identificador (`sub`) da conta no Cognito. No primeiro acesso, o site pede nome e idade e cria o membro (`POST /login`).
 
-Para ver no console da AWS (região São Paulo): **Cognito → User pools → `quemfaz-prod` → Users** e **DynamoDB → Tables → `membros-…`** (o Pulumi acrescenta um sufixo ao nome; há uma tabela por stack, e o nome de cada uma aparece em `pulumi stack output membros_table`).
-
 ## Sorteio e emails
 
 A cada 5 minutos, o sistema sorteia as tarefas que ninguém escolheu até o horário-limite (UC06) e avisa o sorteado por email. Quando alguém marca uma tarefa como concluída (UC07), os demais membros do núcleo recebem um email pedindo a aprovação. Os emails são enviados por `nao-responda@quemfaz.negoci.online` (configurado em `remetente` no stack).
@@ -40,23 +38,13 @@ As operações críticas geram uma linha de auditoria em JSON, com `"tipo": "aud
 
 Só as operações que dão certo são registradas.
 
-Para analisar: **CloudWatch → Logs Insights → Consultas salvas → `QuemFaz/<stack>/auditoria`**. A consulta lista os registros mais recentes de todas as funções. Exemplo de consulta para contar as operações por tipo:
-
-```
-filter tipo = "auditoria" | stats count(*) by operacao
-```
+Os registros podem ser analisados no CloudWatch Logs Insights: o Pulumi cria a consulta salva `QuemFaz/<stack>/auditoria`, que lista os registros de todas as funções.
 
 ## Produção (subdomínio)
 
-O stack `prod` publica o site em `quemfaz.negoci.online` (definido em `pulumi/Pulumi.prod.yaml`), com HTTPS. O subdomínio tem a própria zona DNS na nossa conta AWS:
+O stack `prod` publica o site em `quemfaz.negoci.online` (definido em `pulumi/Pulumi.prod.yaml`), com HTTPS. O subdomínio tem a própria zona DNS na nossa conta AWS, e o dono de `negoci.online` delegou o subdomínio para os servidores de nome (NS) dessa zona. O deploy da prod é feito automaticamente a cada merge na `main` (GitHub Actions).
 
-1. `STACK=prod make deploy` cria a zona e mostra os servidores de nome (NS) no log. O deploy fica esperando a validação do certificado HTTPS: pode cancelar com Ctrl+C.
-2. O dono de `negoci.online` cria um registro NS do subdomínio apontando para esses servidores.
-3. `STACK=prod make deploy` de novo: o certificado é validado e o site sobe.
-
-**Não destrua o stack `prod`.** Uma zona nova teria outros NS, e a delegação pararia de funcionar. Por isso a zona é protegida no Pulumi: um `pulumi destroy` no `prod` falha de propósito.
-
-Depois do primeiro deploy, os NS também aparecem com `cd pulumi && pulumi stack output name_servers --stack prod`.
+**Certificado digital:** o HTTPS usa um certificado do ACM para `quemfaz.negoci.online`, criado pelo Pulumi na região `us-east-1` (exigência do CloudFront). A validação é por DNS: o Pulumi cria o CNAME de validação na zona (veja a tabela abaixo), e a AWS renova o certificado automaticamente.
 
 ### RRs DNS
 
@@ -68,5 +56,3 @@ Todos os registros da zona `quemfaz.negoci.online` são criados pelo Pulumi (Rou
 | A e AAAA (alias) | `quemfaz.negoci.online` | Levam o domínio ao CloudFront, em IPv4 e IPv6 |
 | CNAME | `_<token>.quemfaz.negoci.online` | Validação do certificado HTTPS no ACM |
 | CNAME (3) | `<token>._domainkey.quemfaz.negoci.online` | DKIM: autoriza o SES a enviar emails pelo domínio |
-
-Para ver no console da AWS: **Route 53 → Hosted zones → `quemfaz.negoci.online`**.

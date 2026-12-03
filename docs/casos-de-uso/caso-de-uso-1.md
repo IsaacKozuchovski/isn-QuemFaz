@@ -24,6 +24,8 @@ O sistema valida o token retornado e cria ou recupera a sessão do usuário.
 
 **Fluxo alternativo 1 (Cancelamento):** Se o usuário cancelar a autenticação na tela do Google, o sistema retorna à tela de login sem criar sessão.
 
+**Fluxo alternativo 2 (Primeiro acesso):** Se for o primeiro acesso do usuário, o sistema solicita nome e idade e cria o cadastro do membro antes de liberar o acesso.
+
 **Prioridade:** Alta
 
 **Frequência de uso:** Alta
