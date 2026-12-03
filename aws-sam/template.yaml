@@ -95,6 +95,7 @@ Resources:
       CodeUri: functions/tarefas/
       Policies:
         - DynamoDBReadPolicy: { TableName: !Ref MembrosTable }
+        - DynamoDBReadPolicy: { TableName: !Ref NucleosTable }
         - DynamoDBCrudPolicy: { TableName: !Ref TarefasTable }
       Events:
         Listar:

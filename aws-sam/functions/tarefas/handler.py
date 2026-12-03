@@ -1,10 +1,13 @@
+import os
 import uuid
 from datetime import datetime, timezone
 
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
-from comum import auditar, corpo, erro, membro_atual, resposta, tarefas
+from comum import auditar, corpo, enviar_email, erro, membro_atual, membros, nucleos, resposta, tarefas
+
+SITE_URL = os.environ.get("SITE_URL", "")
 
 DISPONIVEL = "disponivel"
 EM_EXECUCAO = "em_execucao"
@@ -117,7 +120,29 @@ def concluir(membro, tarefa_id):
             return erro(409, "A tarefa precisa estar em execução e atribuída a você")
         raise
     auditar("concluir_tarefa", membro["membroId"], nucleoId=membro["nucleoId"], tarefaId=tarefa_id)
+    _avisar_familia(membro, atualizada)
     return resposta(200, atualizada)
+
+
+def _avisar_familia(membro, tarefa):
+    familia = membros.query(
+        IndexName="nucleoId-index",
+        KeyConditionExpression=Key("nucleoId").eq(membro["nucleoId"]),
+    )["Items"]
+    outros = [m for m in familia if m["membroId"] != membro["membroId"] and m.get("email")]
+    if not outros:
+        return
+
+    nucleo = nucleos.get_item(Key={"nucleoId": membro["nucleoId"]}).get("Item") or {}
+    nome_familia = nucleo.get("nome", "sua família")
+    for outro in outros:
+        texto = (
+            f"Olá, {outro['nome']}!\n\n"
+            f"{membro['nome']} concluiu a tarefa \"{tarefa['nome']}\" ({nome_familia}), "
+            f"que vale {tarefa['pontos']} pontos.\n\n"
+            f"Entre no QuemFaz para aprovar ou rejeitar: {SITE_URL}\n"
+        )
+        enviar_email(outro["email"], f"Tarefa concluída: {tarefa['nome']}", texto)
 
 
 def handler(event, context):

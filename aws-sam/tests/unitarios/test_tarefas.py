@@ -98,3 +98,41 @@ def test_so_o_responsavel_conclui(api, familia):
     assert api.concluir("ana", tarefa["tarefaId"])[0] == 409
     api.escolher("bia", tarefa["tarefaId"])
     assert api.concluir("ana", tarefa["tarefaId"])[0] == 409
+
+
+def test_uc07_concluir_avisa_os_outros_membros(api, familia, ses, monkeypatch):
+    monkeypatch.setattr(api.handler("tarefas"), "SITE_URL", "https://quemfaz.negoci.online")
+    api.login("caio", "Caio", 40)
+    api.entrar_nucleo("caio", familia)
+    _, tarefa = api.criar_tarefa("ana", nome="Lavar a louça", pontos=10)
+    api.escolher("bia", tarefa["tarefaId"])
+    api.concluir("bia", tarefa["tarefaId"])
+
+    destinatarios = sorted(e["Destination"]["ToAddresses"][0] for e in ses.enviados)
+    assert destinatarios == ["ana@teste", "caio@teste"]
+    email = ses.enviados[0]
+    assert "Lavar a louça" in email["Content"]["Simple"]["Subject"]["Data"]
+    texto = email["Content"]["Simple"]["Body"]["Text"]["Data"]
+    assert "Bia concluiu" in texto
+    assert "Família Teste" in texto and "https://quemfaz.negoci.online" in texto
+
+
+def test_uc07_concluir_recusado_nao_avisa(api, familia, ses):
+    _, tarefa = api.criar_tarefa("ana")
+    assert api.concluir("bia", tarefa["tarefaId"])[0] == 409
+    assert ses.enviados == []
+
+
+def test_uc07_falha_no_email_nao_desfaz_a_conclusao(api, familia, monkeypatch):
+    from botocore.exceptions import ClientError
+
+    class SesQuebrado:
+        def send_email(self, **kwargs):
+            raise ClientError({"Error": {"Code": "MessageRejected", "Message": "não verificado"}}, "SendEmail")
+
+    monkeypatch.setattr(api.tabelas, "ses", SesQuebrado())
+    _, tarefa = api.criar_tarefa("ana")
+    api.escolher("bia", tarefa["tarefaId"])
+    status, concluida = api.concluir("bia", tarefa["tarefaId"])
+    assert status == 200
+    assert concluida["status"] == "aguardando_aprovacao"
