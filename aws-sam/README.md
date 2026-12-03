@@ -6,7 +6,7 @@ API Gateway + Lambda (Python/boto3) + DynamoDB, definido no [template.yaml](temp
 
 | Tabela | Chave | Atributos |
 |---|---|---|
-| `Membros` | `membroId` | nome, email, idade, nucleoId, pontos · índice `nucleoId-index` |
+| `Membros` | `membroId` | nome, email, idade, nucleoId, pontos, ultimoLogin · índice `nucleoId-index` |
 | `Nucleos` | `nucleoId` | nome, criadoPor |
 | `Tarefas` | `nucleoId` + `tarefaId` | nome, descricao (opcional), pontos, idadeMinima, horarioLimite, status, criadaPor, responsavel, aprovadaPor, sorteada |
 

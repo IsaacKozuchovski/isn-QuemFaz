@@ -23,7 +23,40 @@ def test_nao_registra_email_do_membro(api, capsys):
     assert "ana@teste" not in capsys.readouterr().out
 
 
-def test_login_de_quem_ja_existe_nao_registra(api, capsys):
+def login_cognito(api, sub, auth_time, corpo=None):
+    evento = {
+        "requestContext": {"authorizer": {"jwt": {"claims": {"sub": sub, "auth_time": auth_time}}}},
+        "headers": {},
+        "body": json.dumps(corpo) if corpo else None,
+    }
+    return api.handler("login").handler(evento, None)["statusCode"]
+
+
+def test_nova_entrada_no_site_registra_login(api, capsys):
+    login_cognito(api, "ana", "1000", {"nome": "Ana", "idade": 30})
+    capsys.readouterr()
+    assert login_cognito(api, "ana", "2000") == 200
+    [registro] = registros(capsys)
+    assert registro["operacao"] == "login"
+    assert registro["membroId"] == "ana"
+
+
+def test_recarregar_na_mesma_sessao_nao_registra(api, capsys):
+    login_cognito(api, "ana", "1000", {"nome": "Ana", "idade": 30})
+    login_cognito(api, "ana", "2000")
+    capsys.readouterr()
+    login_cognito(api, "ana", "2000")
+    login_cognito(api, "ana", "2000")
+    assert operacoes(capsys) == []
+
+
+def test_cadastro_nao_registra_login_em_dobro(api, capsys):
+    login_cognito(api, "ana", "1000", {"nome": "Ana", "idade": 30})
+    login_cognito(api, "ana", "1000")
+    assert operacoes(capsys) == ["cadastrar_membro"]
+
+
+def test_sem_cognito_recarregar_nao_registra(api, capsys):
     api.login("ana", "Ana", 30)
     capsys.readouterr()
     api.login("ana")

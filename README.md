@@ -61,6 +61,10 @@ Testes automáticos: `make test` (unitários) e `make test-integracao` (com Dock
 
 ![Diagrama de blocos](docs/diagramas-fluxogramas/diagrama-arquitetura.png)
 
+## Modelagem de dados
+
+![Modelagem de dados](docs/diagramas-fluxogramas/diagrama-dados.png)
+
 ## Fluxogramas do Sistema
 
 ### Núcleo
