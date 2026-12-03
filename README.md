@@ -27,6 +27,8 @@ make deploy   # pulumi up no stack dev, com build do frontend
 
 Se o Pulumi ainda não tiver login, o `make deploy` pede; se faltarem credenciais da AWS, avisa para rodar `aws configure`.
 
+Quando aparecer `Do you want to perform this update?`, escolha `yes`.
+
 Na AWS, o login é com a conta Google.
 
 Roteiro para testar:

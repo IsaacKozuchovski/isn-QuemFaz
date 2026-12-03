@@ -10,21 +10,21 @@ O usuário deve estar autenticado e vinculado a um núcleo familiar.
 
 ### Fluxo principal / Cenários:
 
-O usuário seleciona a opção "Convidar membro".
+O sistema exibe o código de convite do núcleo, com a opção "Copiar".
 
-O sistema gera um código ou link de convite.
-
-O usuário compartilha o convite com o novo membro.
+O usuário copia o código e o compartilha com o novo membro.
 
 O novo usuário se autentica no sistema (Caso de Uso 01).
 
-O novo usuário utiliza o convite recebido.
+O novo usuário seleciona "Entrar com um código de convite" e informa o código recebido.
 
 O sistema vincula o novo usuário ao núcleo familiar.
 
 ### Exceções e Fluxos alternativos:
 
-**Exceção 1 (Convite inválido ou expirado):** Se o convite estiver expirado ou inválido, o sistema exibirá uma mensagem de erro e não realizará o vínculo.
+**Exceção 1 (Convite inválido):** Se o código informado não corresponder a nenhum núcleo, o sistema exibirá uma mensagem de erro e não realizará o vínculo.
+
+**Exceção 2 (Já vinculado):** Se o novo usuário já pertencer a um núcleo familiar, o sistema exibirá uma mensagem informando que não é possível entrar em outro núcleo e não realizará o vínculo.
 
 **Prioridade:** Alta
 
