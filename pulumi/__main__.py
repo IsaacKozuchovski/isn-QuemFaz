@@ -139,6 +139,20 @@ def criar_role(name, acessos):
     return role
 
 
+RETENCAO_LOGS_DIAS = 90 if is_prod else 14
+log_groups = []
+
+
+def criar_log_group(pasta):
+    log_group = aws.cloudwatch.LogGroup(
+        f"quemfaz-{pasta}-log-group",
+        name=f"/quemfaz/{stack}/{pasta}",
+        retention_in_days=RETENCAO_LOGS_DIAS,
+    )
+    log_groups.append(log_group)
+    return aws.lambda_.FunctionLoggingConfigArgs(log_format="Text", log_group=log_group.name)
+
+
 api = aws.apigatewayv2.Api("quemfaz-api", protocol_type="HTTP")
 
 aws.apigatewayv2.Stage(
@@ -175,6 +189,7 @@ def public_function(pasta, rotas, acessos):
         code=pulumi.FileArchive(f"{FUNCOES_DIR}/{pasta}"),
         layers=[comum_layer.arn],
         environment=lambda_env,
+        logging_config=criar_log_group(pasta),
     )
     integration = aws.apigatewayv2.Integration(
         f"{name}-integration",
@@ -555,6 +570,7 @@ sortear_fn = aws.lambda_.Function(
     timeout=60,
     code=pulumi.FileArchive(f"{FUNCOES_DIR}/sortear"),
     layers=[comum_layer.arn],
+    logging_config=criar_log_group("sortear"),
     environment=aws.lambda_.FunctionEnvironmentArgs(
         variables={
             "MEMBROS_TABLE": membros.name,
@@ -600,6 +616,20 @@ aws.scheduler.Schedule(
     schedule_expression="rate(5 minutes)",
     flexible_time_window=aws.scheduler.ScheduleFlexibleTimeWindowArgs(mode="OFF"),
     target=aws.scheduler.ScheduleTargetArgs(arn=sortear_fn.arn, role_arn=agendador_role.arn),
+)
+
+aws.cloudwatch.QueryDefinition(
+    "quemfaz-auditoria",
+    name=f"QuemFaz/{stack}/auditoria",
+    log_group_names=[lg.name for lg in log_groups],
+    query_string="\n".join(
+        [
+            "fields horario, operacao, membroId, nucleoId, tarefaId, pontos",
+            '| filter tipo = "auditoria"',
+            "| sort horario desc",
+            "| limit 200",
+        ]
+    ),
 )
 
 aws.s3.BucketObjectv2(

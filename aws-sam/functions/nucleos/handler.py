@@ -2,7 +2,7 @@ import uuid
 
 from botocore.exceptions import ClientError
 
-from comum import corpo, erro, membro_atual, membros, nucleos, resposta
+from comum import auditar, corpo, erro, membro_atual, membros, nucleos, resposta
 
 
 def _vincular(membro, nucleo_id):
@@ -29,6 +29,7 @@ def criar(event, membro):
     if not _vincular(membro, nucleo["nucleoId"]):
         return erro(409, "Você já pertence a um núcleo familiar")
     nucleos.put_item(Item=nucleo)
+    auditar("criar_nucleo", membro["membroId"], nucleoId=nucleo["nucleoId"])
     return resposta(201, nucleo)
 
 
@@ -39,6 +40,7 @@ def entrar(event, membro):
         return erro(404, "Convite inválido")
     if not _vincular(membro, nucleo_id):
         return erro(409, "Você já pertence a um núcleo familiar")
+    auditar("entrar_nucleo", membro["membroId"], nucleoId=nucleo_id)
     return resposta(200, nucleo)
 
 

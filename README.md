@@ -97,3 +97,6 @@ Testes automáticos: `make test` (unitários) e `make test-integracao` (com Dock
 ### Notificações (SES)
 ![Fluxograma Notificações](docs/diagramas-fluxogramas/fluxograma-notificacoes.png)
 
+### Mensagens (SQS/SNS)
+![Fluxograma Mensagens](docs/diagramas-fluxogramas/fluxograma-mensagens.png)
+
