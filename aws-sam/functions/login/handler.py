@@ -1,4 +1,4 @@
-from comum import claims, corpo, erro, membro_id, membros, resposta
+from comum import auditar, claims, corpo, erro, membro_id, membros, resposta
 
 
 def handler(event, context):
@@ -25,4 +25,5 @@ def handler(event, context):
         "pontos": 0,
     }
     membros.put_item(Item=membro)
+    auditar("cadastrar_membro", mid, idade=membro["idade"])
     return resposta(201, membro)

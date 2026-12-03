@@ -6,7 +6,7 @@ import boto3
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
-from comum import membros, nucleos, tarefas
+from comum import auditar, membros, nucleos, tarefas
 
 REMETENTE = os.environ.get("REMETENTE")
 SITE_URL = os.environ.get("SITE_URL", "")
@@ -102,6 +102,12 @@ def handler(event, context):
         sorteado = random.choice(elegiveis)
         if _atribuir(tarefa, sorteado):
             sorteadas += 1
-            print(f"Tarefa {tarefa['tarefaId']} sorteada para {sorteado['membroId']}")
+            auditar(
+                "sortear_tarefa",
+                sorteado["membroId"],
+                nucleoId=tarefa["nucleoId"],
+                tarefaId=tarefa["tarefaId"],
+                candidatos=len(elegiveis),
+            )
             _avisar(tarefa, sorteado)
     return {"sorteadas": sorteadas}

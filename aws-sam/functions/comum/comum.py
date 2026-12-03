@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import boto3
@@ -28,6 +29,17 @@ def resposta(status, corpo):
 
 def erro(status, mensagem):
     return resposta(status, {"message": mensagem})
+
+
+def auditar(operacao, membro_id, **detalhes):
+    registro = {
+        "tipo": "auditoria",
+        "operacao": operacao,
+        "membroId": membro_id,
+        "horario": datetime.now(timezone.utc).isoformat(),
+        **detalhes,
+    }
+    print(json.dumps(registro, default=_decimal, ensure_ascii=False), flush=True)
 
 
 def corpo(event):

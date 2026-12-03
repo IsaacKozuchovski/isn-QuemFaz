@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
-from comum import corpo, erro, membro_atual, resposta, tarefas
+from comum import auditar, corpo, erro, membro_atual, resposta, tarefas
 
 DISPONIVEL = "disponivel"
 EM_EXECUCAO = "em_execucao"
@@ -62,6 +62,13 @@ def criar(event, membro):
         "criadaPor": membro["membroId"],
     }
     tarefas.put_item(Item=tarefa)
+    auditar(
+        "criar_tarefa",
+        membro["membroId"],
+        nucleoId=tarefa["nucleoId"],
+        tarefaId=tarefa["tarefaId"],
+        pontos=pontos,
+    )
     return resposta(201, tarefa)
 
 
@@ -91,6 +98,7 @@ def escolher(membro, tarefa_id):
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             return erro(409, "Tarefa não está mais disponível")
         raise
+    auditar("escolher_tarefa", membro["membroId"], nucleoId=membro["nucleoId"], tarefaId=tarefa_id)
     return resposta(200, atualizada)
 
 
@@ -108,6 +116,7 @@ def concluir(membro, tarefa_id):
         if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
             return erro(409, "A tarefa precisa estar em execução e atribuída a você")
         raise
+    auditar("concluir_tarefa", membro["membroId"], nucleoId=membro["nucleoId"], tarefaId=tarefa_id)
     return resposta(200, atualizada)
 
 

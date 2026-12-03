@@ -1,6 +1,6 @@
 from botocore.exceptions import ClientError
 
-from comum import corpo, erro, membro_atual, membros, resposta, tarefas
+from comum import auditar, corpo, erro, membro_atual, membros, resposta, tarefas
 
 
 def handler(event, context):
@@ -51,4 +51,12 @@ def handler(event, context):
             ExpressionAttributeValues={":p": tarefa["pontos"]},
         )
 
+    auditar(
+        "aprovar_tarefa" if dados["aprovado"] else "rejeitar_tarefa",
+        membro["membroId"],
+        nucleoId=membro["nucleoId"],
+        tarefaId=tarefa["tarefaId"],
+        responsavel=tarefa["responsavel"],
+        pontos=tarefa["pontos"] if dados["aprovado"] else 0,
+    )
     return resposta(200, atualizada)
